@@ -1,19 +1,87 @@
-const net=require("net")
-const server=net.createServer((connection)=>{
-    //this is the format of the redis serialisation protocol
-    //\r\n means carriage return + newline (standard TCP text protocol termination).
-    //It tells the TCP client “this message is complete” so it can parse it.
-    connection.on('data',(data)=>{
-        connection.write(`+PONG\r\n`)
-    })
+// const net=require("net")
+// const server=net.createServer((connection)=>{
+//     //this is the format of the redis serialisation protocol
+//     //\r\n means carriage return + newline (standard TCP text protocol termination).
+//     //It tells the TCP client “this message is complete” so it can parse it.
+//     connection.on('data',(data)=>{
+//         connection.write(`+PONG\r\n`)
+//     })
 
 
-    //Node's TCP sockets only emit certain built-in events — like 'data', 'end', 'error', 'close', 'connect'.
-    connection.on('end',()=>{
-        console.log("Client disconnected")
-    })
+//     //Node's TCP sockets only emit certain built-in events — like 'data', 'end', 'error', 'close', 'connect'.
+//     connection.on('end',()=>{
+//         console.log("Client disconnected")
+//     })
 
-    //The connection object here is a net.Socket instance, and net.Socket inherits from EventEmitter.
-    //EventEmotter are those which emits events and cause further action for those who are waiting for those events to happen
-})
-server.listen(6379,"127.0.0.1")
+//     //The connection object here is a net.Socket instance, and net.Socket inherits from EventEmitter.
+//     //EventEmotter are those which emits events and cause further action for those who are waiting for those events to happen
+// })
+// server.listen(6379,"127.0.0.1")
+
+
+
+
+
+
+
+
+
+
+
+
+const net = require('net');
+
+// Very basic RESP parser: turns "*2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n" into ["ECHO", "hey"]
+function parseRESP(buffer) {
+  const str = buffer.toString();
+  const lines = str.split('\r\n');
+
+  const arr = [];
+  let i = 0;
+
+  if (lines[i].startsWith('*')) {
+    i++; // skip the array length line
+    while (i < lines.length) {
+      if (lines[i].startsWith('$')) {
+        const len = parseInt(lines[i].slice(1), 10);
+        const value = lines[i + 1]; // actual string
+        arr.push(value);
+        i += 2; // skip length + value
+      } else {
+        i++;
+      }
+    }
+  }
+
+  return arr;
+}
+
+// Create TCP server
+const server = net.createServer((connection) => {
+  console.log('Client connected');
+
+  connection.on('data', (data) => {
+    const parts = parseRESP(data);
+
+    if (parts.length > 0) {
+      const command = parts[0].toUpperCase();
+
+      if (command === 'PING') {
+        connection.write('+PONG\r\n');
+      } else if (command === 'ECHO' && parts.length > 1) {
+        const msg = parts[1];
+        connection.write(`$${msg.length}\r\n${msg}\r\n`);
+      } else {
+        connection.write('-ERR unknown command\r\n');
+      }
+    }
+  });
+
+  connection.on('end', () => {
+    console.log('Client disconnected');
+  });
+});
+
+server.listen(6379, '127.0.0.1', () => {
+  console.log('Server listening on port 6379');
+});
