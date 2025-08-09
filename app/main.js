@@ -31,7 +31,10 @@
 
 const net = require('net');
 
-// Very basic RESP parser: turns "*2\r\n$4\r\nECHO\r\n$3\r\nhey\r\n" into ["ECHO", "hey"]
+// In-memory key-value store
+const store = {};
+
+// Very basic RESP parser: turns "*3\r\n$3\r\nSET\r\n$3\r\nfoo\r\n$3\r\nbar\r\n" into ["SET", "foo", "bar"]
 function parseRESP(buffer) {
   const str = buffer.toString();
   const lines = str.split('\r\n');
@@ -71,6 +74,19 @@ const server = net.createServer((connection) => {
       } else if (command === 'ECHO' && parts.length > 1) {
         const msg = parts[1];
         connection.write(`$${msg.length}\r\n${msg}\r\n`);
+      } else if (command === 'SET' && parts.length > 2) {
+        const key = parts[1];
+        const value = parts[2];
+        store[key] = value;
+        connection.write('+OK\r\n');
+      } else if (command === 'GET' && parts.length > 1) {
+        const key = parts[1];
+        if (key in store) {
+          const value = store[key];
+          connection.write(`$${value.length}\r\n${value}\r\n`);
+        } else {
+          connection.write('$-1\r\n');
+        }
       } else {
         connection.write('-ERR unknown command\r\n');
       }
