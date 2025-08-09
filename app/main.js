@@ -33,6 +33,7 @@ const net = require('net');
 
 // In-memory key-value store
 const store = {};
+const expiry={};
 
 // Very basic RESP parser: turns "*3\r\n$3\r\nSET\r\n$3\r\nfoo\r\n$3\r\nbar\r\n" into ["SET", "foo", "bar"]
 function parseRESP(buffer) {
@@ -74,12 +75,42 @@ const server = net.createServer((connection) => {
       } else if (command === 'ECHO' && parts.length > 1) {
         const msg = parts[1];
         connection.write(`$${msg.length}\r\n${msg}\r\n`);
-      } else if (command === 'SET' && parts.length > 2) {
-        const key = parts[1];
-        const value = parts[2];
-        store[key] = value;
-        connection.write('+OK\r\n');
-      } else if (command === 'GET' && parts.length > 1) {
+      } else if (command === 'SET' && parts.length >= 3) {
+  const key = parts[1];
+  const value = parts[2];
+  
+  // Store the value
+  store[key] = value;
+
+  // Check if PX argument exists
+  const pxIndex = parts.findIndex(
+    (part, idx) => idx > 2 && part.toUpperCase() === 'PX'
+  );
+  
+  if (pxIndex !== -1 && parts.length > pxIndex + 1) {
+    const expireMs = parseInt(parts[pxIndex + 1], 10);
+
+    // Clear previous expiry timer if exists
+    if (expiry[key]) {
+      clearTimeout(expiry[key]);
+    }
+
+    // Set a new timer to delete the key after expiry
+    expiry[key] = setTimeout(() => {
+      delete store[key];
+      delete expiry[key];
+    }, expireMs);
+  } else {
+    // No expiry - clear any previous timer
+    if (expiry[key]) {
+      clearTimeout(expiry[key]);
+      delete expiry[key];
+    }
+  }
+
+  connection.write('+OK\r\n');
+}
+ else if (command === 'GET' && parts.length > 1) {
         const key = parts[1];
         if (key in store) {
           const value = store[key];
